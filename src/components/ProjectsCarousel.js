@@ -1,13 +1,15 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback, memo } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faChevronLeft,
-  faChevronRight,
-  faExternalLinkAlt,
-} from "@fortawesome/free-solid-svg-icons";
-import { faGithub, faYoutube } from "@fortawesome/free-brands-svg-icons";
+import { faChevronLeft } from "@fortawesome/free-solid-svg-icons/faChevronLeft";
+import { faChevronRight } from "@fortawesome/free-solid-svg-icons/faChevronRight";
+import { faExternalLinkAlt } from "@fortawesome/free-solid-svg-icons/faExternalLinkAlt";
+import { faGithub } from "@fortawesome/free-brands-svg-icons/faGithub";
+import { faYoutube } from "@fortawesome/free-brands-svg-icons/faYoutube";
+import pickupDemoImg from "../images/pickupDemo.webp";
+import topSpeedImg from "../images/AssettoCorsa/image2.webp";
+import "./ProjectsCarousel.css";
 
-const projects = [
+const PROJECTS = [
   {
     id: 1,
     title: "BranchAI",
@@ -17,7 +19,7 @@ const projects = [
       "https://raw.githubusercontent.com/CloseZad/BranchAI/refs/heads/main/demo.png",
     githubUrl: "https://github.com/CloseZad/BranchAI",
     liveUrl: "https://closezad.design/BranchAI/",
-    technologies: ["React", "Typescript", "Vite", "Google GenAI SDK"],
+    technologies: ["React", "TypeScript", "Vite", "Google GenAI SDK"],
   },
   {
     id: 2,
@@ -35,23 +37,21 @@ const projects = [
     title: "PickUpTracker",
     description:
       "Pickup Tracker is a mobile-first web app that makes managing pickup games effortless — add teams, track who’s in play, and rotate matches automatically with different rulesets. Built with React, Tailwind, and Express for fast, seamless game management anywhere.",
-    image:
-      "https://github.com/CloseZad/portfolio/blob/main/src/images/pickupDemo.jpg?raw=true",
+    image: pickupDemoImg,
     githubUrl: "https://github.com/CloseZad/pickupTracker",
     liveUrl: "https://closezad.github.io/pickupTracker/",
-    videoUrl: "https://www.youtube.com/shorts/ztH5-Wmqh4s", // No video for this one
+    videoUrl: "https://www.youtube.com/shorts/ztH5-Wmqh4s",
     technologies: ["React", "Tailwind", "Express"],
   },
   {
     id: 4,
     title: "TopSpeedTracker",
     description:
-      "A small app (that you can use for youself) for Assetto Corsa (racing simulator software) that tracks speed in-engine as well as your session's top speed achieved. Supports switching between imperial and metric units.",
-    image:
-      "https://github.com/CloseZad/portfolio/blob/main/src/images/AssettoCorsa/image2.png?raw=true",
+      "A small app (that you can use for yourself) for Assetto Corsa (racing simulator software) that tracks speed in-engine as well as your session's top speed achieved. Supports switching between imperial and metric units.",
+    image: topSpeedImg,
     githubUrl: "https://github.com/CloseZad/TopSpeedTracker",
-    liveUrl: null, // Moved the youtube link to videoUrl below
-    videoUrl: "https://youtu.be/hLxgE1tyIVA", // New video field
+    liveUrl: null,
+    videoUrl: "https://youtu.be/hLxgE1tyIVA",
     technologies: ["Python", "Assetto Corsa", "Numpy"],
   },
   {
@@ -86,58 +86,88 @@ const projects = [
     image: "https://tyseer2335.github.io/chAD-Bot/images/logo.png",
     githubUrl: "https://github.com/joonsauce/EngHack2021",
     liveUrl:
-      "https://devpost.com/software/chad-the-ad-bot-for-discord-servers?ref_content=my-projects-tab&ref_feature=my_projects",
+      "https://devpost.com/software/chad-the-ad-bot-for-discord-servers?ref_content=my-projects-tab&ref_feature=my-projects",
     videoUrl: null,
-    technologies: ["Python", "Discord API", "Python"],
+    technologies: ["Python", "Discord API"],
   },
 ];
 
-export default function ProjectsCarousel() {
+function ProjectsCarousel() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
+  const [isVisible, setIsVisible] = useState(true);
+  const containerRef = useRef(null);
+  const resumeTimerRef = useRef(null);
 
-  // Auto-play functionality
+  // Pause auto-play while carousel is scrolled out of view
   useEffect(() => {
-    if (!isAutoPlaying) return;
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return undefined;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => setIsVisible(entry.isIntersecting),
+      { threshold: 0.2 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  // Auto-play timer (only active when visible and not paused by user)
+  useEffect(() => {
+    if (!isAutoPlaying || !isVisible) return undefined;
 
     const interval = setInterval(() => {
-      setCurrentIndex((prevIndex) =>
-        prevIndex === projects.length - 1 ? 0 : prevIndex + 1,
-      );
+      setCurrentIndex((prevIndex) => (prevIndex + 1) % PROJECTS.length);
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [isAutoPlaying]);
+  }, [isAutoPlaying, isVisible]);
 
-  const goToSlide = (index) => {
-    setCurrentIndex(index);
+  // Clear pending resume timer on unmount
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current) {
+        clearTimeout(resumeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const pauseAndScheduleResume = useCallback(() => {
     setIsAutoPlaying(false);
-    setTimeout(() => setIsAutoPlaying(true), 10000); // Resume auto-play after 10 seconds
-  };
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+    }
+    resumeTimerRef.current = setTimeout(() => {
+      setIsAutoPlaying(true);
+    }, 10000);
+  }, []);
 
-  const goToPrevious = () => {
-    setCurrentIndex(
-      currentIndex === 0 ? projects.length - 1 : currentIndex - 1,
-    );
-    setIsAutoPlaying(false);
-    setTimeout(() => setIsAutoPlaying(true), 10000);
-  };
+  const goToSlide = useCallback(
+    (index) => {
+      setCurrentIndex(index);
+      pauseAndScheduleResume();
+    },
+    [pauseAndScheduleResume]
+  );
 
-  const goToNext = () => {
-    setCurrentIndex(
-      currentIndex === projects.length - 1 ? 0 : currentIndex + 1,
-    );
-    setIsAutoPlaying(false);
-    setTimeout(() => setIsAutoPlaying(true), 10000);
-  };
+  const goToPrevious = useCallback(() => {
+    setCurrentIndex((prev) => (prev === 0 ? PROJECTS.length - 1 : prev - 1));
+    pauseAndScheduleResume();
+  }, [pauseAndScheduleResume]);
 
-  const currentProject = projects[currentIndex];
+  const goToNext = useCallback(() => {
+    setCurrentIndex((prev) => (prev + 1) % PROJECTS.length);
+    pauseAndScheduleResume();
+  }, [pauseAndScheduleResume]);
+
+  const currentProject = PROJECTS[currentIndex];
 
   return (
-    <div className="carousel-container">
+    <div className="carousel-container" ref={containerRef}>
       <div className="carousel-wrapper">
         {/* Navigation Arrows */}
         <button
+          type="button"
           className="carousel-nav carousel-nav-left"
           onClick={goToPrevious}
           aria-label="Previous project"
@@ -146,6 +176,7 @@ export default function ProjectsCarousel() {
         </button>
 
         <button
+          type="button"
           className="carousel-nav carousel-nav-right"
           onClick={goToNext}
           aria-label="Next project"
@@ -160,11 +191,13 @@ export default function ProjectsCarousel() {
               src={currentProject.image}
               alt={currentProject.title}
               className="carousel-image"
+              loading="lazy"
+              decoding="async"
             />
             <div className="carousel-overlay">
               <div className="carousel-tech-stack">
                 {currentProject.technologies.map((tech, index) => (
-                  <span key={index} className="tech-tag">
+                  <span key={`${tech}-${index}`} className="tech-tag">
                     {tech}
                   </span>
                 ))}
@@ -190,7 +223,6 @@ export default function ProjectsCarousel() {
             <p className="carousel-description">{currentProject.description}</p>
 
             <div className="carousel-links">
-              {/* GitHub Link */}
               <a
                 href={currentProject.githubUrl}
                 target="_blank"
@@ -201,7 +233,6 @@ export default function ProjectsCarousel() {
                 View Code
               </a>
 
-              {/* Video Demo Link - NEW */}
               {currentProject.videoUrl && (
                 <a
                   href={currentProject.videoUrl}
@@ -214,7 +245,6 @@ export default function ProjectsCarousel() {
                 </a>
               )}
 
-              {/* Live Link */}
               {currentProject.liveUrl && (
                 <a
                   href={currentProject.liveUrl}
@@ -232,14 +262,15 @@ export default function ProjectsCarousel() {
 
         {/* Dots Indicator */}
         <div className="carousel-dots">
-          {projects.map((_, index) => (
+          {PROJECTS.map((project, index) => (
             <button
-              key={index}
+              type="button"
+              key={project.id}
               className={`carousel-dot ${
                 index === currentIndex ? "active" : ""
               }`}
               onClick={() => goToSlide(index)}
-              aria-label={`Go to project ${index + 1}`}
+              aria-label={`Go to project ${index + 1}: ${project.title}`}
             />
           ))}
         </div>
@@ -249,7 +280,7 @@ export default function ProjectsCarousel() {
           <div
             className="carousel-progress-bar"
             style={{
-              width: `${((currentIndex + 1) / projects.length) * 100}%`,
+              width: `${((currentIndex + 1) / PROJECTS.length) * 100}%`,
             }}
           />
         </div>
@@ -257,3 +288,5 @@ export default function ProjectsCarousel() {
     </div>
   );
 }
+
+export default memo(ProjectsCarousel);
